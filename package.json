@@ -1,0 +1,42 @@
+{
+  "name": "agent-otp",
+  "version": "0.1.0",
+  "description": "One-time, capability-bound cryptographic authorization leases for AI Agents and MCP tools.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/gatekeeper-middleware.d.ts",
+      "import": "./dist/mcp/gatekeeper-middleware.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "demo": "node --experimental-strip-types examples/injection-demo.ts"
+  },
+  "keywords": [
+    "ai-agent",
+    "otp",
+    "capability-security",
+    "macaroons",
+    "mcp",
+    "zero-trust",
+    "prompt-injection"
+  ],
+  "author": "Jeremy Kwok (kwokyingfai.com)",
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
