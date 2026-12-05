@@ -34,9 +34,20 @@
     "zero-trust",
     "prompt-injection"
   ],
-  "author": "Jeremy Kwok (kwokyingfai.com)",
+  "author": "Jeremy Yau (kwokyingfai.com)",
   "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JeremyYau/agent-otp.git"
+  },
+  "homepage": "https://github.com/JeremyYau/agent-otp#readme",
+  "bugs": {
+    "url": "https://github.com/JeremyYau/agent-otp/issues"
+  },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
   }
 }

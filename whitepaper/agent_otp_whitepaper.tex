@@ -1,0 +1,211 @@
+\documentclass[10pt,journal,compsoc]{IEEEtran}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsfonts}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{color}
+\usepackage{stfloats}
+
+% Color configurations for LaTeX code/JSON block rendering
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstset{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{blue},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2
+}
+
+\begin{document}
+
+\title{Agent-OTP: Cryptographic One-Time Capability Leases with Monotonic Offline Attenuation for Autonomous AI Agents}
+
+\author{Jeremy~Yau \\
+        \small Core Architect, Penana \\
+        \small \url{jeremyyau@kwokyingfai.com}
+}
+
+\markboth{IEEE Transactions on Secure Autonomous Agent Systems,~Vol.~1, No.~1,~December~2026}%
+{Yau: Agent-OTP Protocol}
+
+\IEEEtitleabstractindextext{%
+\begin{abstract}
+The rapid adoption of Large Language Model (LLM) agents and tool-calling ecosystems such as the Model Context Protocol (MCP) has exposed a critical authorization vacuum. Conventional agent deployments rely on static API keys, broad OAuth bearer tokens, or non-deterministic prompt-level guardrails. When an autonomous agent is compromised via indirect Prompt Injection, tool-output poisoning, or mid-trajectory hallucination, static credentials permit arbitrary lateral movement and unbounded destructive actions. In this paper, we present \textbf{Agent-OTP}, a zero-trust, capability-based authorization protocol that divorces real credentials from the agent runtime entirely. Inspired by Macaroon-style chained HMAC-SHA256 tokens, Agent-OTP issues short-lived, single-use cryptographic leases (\texttt{aotp1.}) bound to explicit tool patterns, deterministic parameter caveats, and human intent hashes. Crucially, parent agents can perform \emph{monotonic offline attenuation} to delegate strictly narrower sub-leases to downstream subagents without contacting the root broker or possessing the root secret. At the execution boundary, a stateless Gatekeeper verifies the signature chain in constant time, enforces the conjunction of all caveats, and atomically burns the lease nonce prior to invoking any trusted backend tool.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Autonomous AI Agents, Model Context Protocol (MCP), Capability-Based Security, One-Time Authorization, Chained HMAC, Prompt Injection Defense, Prior Art.
+\end{IEEEkeywords}}
+
+\maketitle
+
+\IEEEdisplaynontitleabstractindextext
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+\IEEEPARstart{A}{utonomous} software agents powered by Large Language Models (LLMs) are increasingly granted direct execution authority over production databases, payment gateways, source repositories, and messaging APIs. While protocols such as the Model Context Protocol (MCP) have standardized how models discover and invoke external tools, the underlying security architecture of agent tool execution remains anchored in pre-LLM assumptions:
+\begin{itemize}
+    \item \textbf{Static Environment Secrets}: Tool runtimes and agent processes are commonly provisioned with long-lived API keys (e.g., \texttt{STRIPE\_SECRET\_KEY}) or broad OAuth tokens.
+    \item \textbf{Coarse-Grained RBAC/Scopes}: Permissions are evaluated at the identity or session level rather than per-invocation parameter boundaries (e.g., permitting \texttt{stripe.refund} without cryptographically capping the refund amount).
+    \item \textbf{Probabilistic Prompt Guardrails}: System instructions attempting to forbid unauthorized actions operate within the same untrusted token stream as external data, rendering them vulnerable to indirect Prompt Injection.
+\end{itemize}
+
+This structural vulnerability stems from the \emph{Asymmetry of Non-Deterministic Execution}. Because an LLM's next token is probabilistically conditioned on untrusted external context (web pages, emails, repository issues, third-party tool outputs), the agent runtime must be treated as an untrusted, potentially adversarial execution environment. Granting a non-deterministic runtime direct possession of reusable credentials creates an unbounded blast radius.
+
+To resolve this, we introduce \textbf{Agent-OTP}, a lightweight, zero-dependency protocol that replaces reusable session credentials with \emph{single-use, parameter-bound cryptographic capability leases}. Analogous to how human One-Time Passwords (OTPs) prevent credential replay, Agent-OTP enforces one-time execution semantics—while extending the paradigm from \emph{who} is acting to \emph{precisely which tool, with which bounded arguments, under which human intent, and for how many invocations} an agent is authorized to act.
+
+The core contributions of this work are:
+\begin{enumerate}
+    \item A formal blast-radius threat model demonstrating why static bearer tokens and flat JWTs fail under multi-agent delegation and Prompt Injection.
+    \item A chained HMAC-SHA256 capability lease format (\texttt{aotp1.}) supporting \emph{monotonic offline attenuation} for hierarchical subagent delegation.
+    \item A constant-time Gatekeeper verification and atomic nonce-burn algorithm with drop-in MCP middleware integration.
+\end{enumerate}
+
+\section{Threat Model \& Blast-Radius Analysis}
+We model an autonomous agent system comprising four principals: a \emph{Human Principal} $H$, a trusted \emph{Broker} $B$ holding root key $K_{\text{root}}$, an untrusted \emph{Agent Runtime} $A$ (including delegated subagents $A_1, \dots, A_k$), and a trusted \emph{Gatekeeper} $G$ guarding backend tools $T$.
+
+Let $\mathcal{C}$ denote the set of all destructive or privileged operations reachable via $T$. Under conventional static-credential architectures, once $A$ is compromised at time $t_c$ via Prompt Injection, the adversary's expected blast radius $\mathcal{B}_{\text{static}}$ is:
+\begin{equation}
+    \mathcal{B}_{\text{static}} = \sum_{\tau \in T_{\text{auth}}} \text{Impact}(\tau, \mathcal{D}_{\max}) \cdot \mathbb{I}[\text{TTL} \gg \Delta t]
+\end{equation}
+where $T_{\text{auth}}$ represents all tools reachable by the static key and $\mathcal{D}_{\max}$ represents unbounded argument ranges (e.g., arbitrary refund amounts or path traversal to \texttt{/etc/passwd}).
+
+Under \textbf{Agent-OTP}, the Agent Runtime $A$ never possesses $K_{\text{root}}$ or downstream API secrets. Even under total compromise of $A$ at $t_c$, the adversary only observes an opaque lease token $L$ with:
+\begin{itemize}
+    \item Strict tool allowlist pattern $\pi_{\text{tool}}$;
+    \item Conjunction of deterministic parameter caveats $\bigwedge_j c_j(\text{args})$;
+    \item Short expiration window $t_{\text{exp}} - t_{\text{iat}} \ll 60\text{s}$;
+    \item Atomic use limit $u_{\max} = 1$.
+\end{itemize}
+Consequently, the maximum residual blast radius collapses to at most a single, pre-bounded operation already within the human principal's authorized envelope:
+\begin{equation}
+    \mathcal{B}_{\text{Agent-OTP}} \le \max_{\text{args} \models \bigwedge c_j} \text{Impact}(\tau \in \pi_{\text{tool}}, \text{args}) \cdot 1
+\end{equation}
+
+\section{The Agent-OTP Protocol}
+
+\subsection{Why Flat JWTs Fail Subagent Delegation}
+A standard JSON Web Token (JWT) signed with a single asymmetric or symmetric signature is immutable once issued. If a parent agent $A_0$ holds a lease allowing \texttt{fs.*} within \texttt{/workspace/} and delegates a subtask to subagent $A_1$, $A_0$ cannot restrict the JWT to \texttt{fs.read} within \texttt{/workspace/docs/} without calling back to the Broker $B$ to mint a new token. Agent-OTP eliminates this coordination bottleneck through Macaroon-style chained HMAC-SHA256 attenuation.
+
+\subsection{Token Structure \& Cryptographic Chaining}
+An Agent-OTP token is encoded as \texttt{aotp1.<base64url(Canon(E))>}, where $\text{Canon}(\cdot)$ is a deterministic canonical JSON serializer with lexicographically sorted keys, and $E = (R, [A_1, \dots, A_n], \sigma_n)$ is the token envelope.
+
+The root payload $R$ binds:
+\begin{equation}
+    R = \langle v{=}1,\ \text{jti},\ \text{iat},\ \text{exp}_0,\ u_{\max},\ \pi_0,\ C_0,\ h_{\text{intent}} \rangle
+\end{equation}
+where $\text{jti} \in \{0,1\}^{128}$ is a cryptographically random nonce, $u_{\max}$ is the maximum allowed invocations (default $1$), $\pi_0$ is the root tool pattern, $C_0$ is the initial caveat list, and $h_{\text{intent}} = \text{SHA256}(\text{prompt})$ optionally binds the lease to the human prompt.
+
+The Broker $B$ computes the root signature using $K_{\text{root}}$:
+\begin{equation}
+    \sigma_0 = \text{HMAC-SHA256}\big(K_{\text{root}},\ \text{"root:"} \parallel \text{Canon}(R)\big)
+\end{equation}
+
+\subsection{Monotonic Offline Attenuation}
+Any agent holding a valid token $(R, [A_1, \dots, A_{i-1}], \sigma_{i-1})$ may derive a strictly more restrictive token by appending an attenuation block $A_i = (\pi_i, \text{exp}_i, C_i)$ and computing:
+\begin{equation}
+    \sigma_i = \text{HMAC-SHA256}\big(\sigma_{i-1},\ \text{"att:"} \parallel \text{Canon}(A_i)\big)
+\end{equation}
+Crucially, this operation requires \emph{only} $\sigma_{i-1}$ and does not require $K_{\text{root}}$.
+
+\textbf{Monotonicity Guarantee}: Under the preimage resistance of HMAC-SHA256, an adversary observing $\sigma_n$ cannot recover $\sigma_{n-1}$ to strip $A_n$. Furthermore, during verification, the Gatekeeper evaluates the \emph{conjunction} of all blocks:
+\begin{align}
+    \text{exp}_{\text{eff}} &= \min\big(\text{exp}_0, \text{exp}_1, \dots, \text{exp}_n\big) \\
+    \text{ValidTool}(\tau) &\iff \text{Match}(\pi_0, \tau) \land \bigwedge_{i=1}^{n} \text{Match}(\pi_i, \tau) \\
+    \text{ValidArgs}(\text{args}) &\iff \bigwedge_{c \in C_0 \cup \bigcup_{i=1}^{n} C_i} \text{Eval}(c, \text{args})
+\end{align}
+Thus, appending a broader block (e.g., $\pi_{n+1} = \text{"*"}$ or $\text{exp}_{n+1} = \infty$) has zero effect on widening authority, as all prior constraints remain conjunctively enforced.
+
+\section{Gatekeeper Verification \& Atomic Nonce Burn}
+At the tool boundary, the Gatekeeper $G$ executes Algorithm~\ref{alg:verify} before any downstream handler is invoked. To prevent Time-of-Check to Time-of-Use (TOCTOU) race conditions and replay attacks, $G$ atomically increments and checks $\text{jti}$ in a pluggable \texttt{NonceStore} only after cryptographic and caveat checks succeed, and strictly prior to tool execution.
+
+\begin{algorithm}[t]
+\caption{Gatekeeper \texttt{VerifyAndBurn} Execution}
+\label{alg:verify}
+\begin{algorithmic}[1]
+\Require Token $T$, Tool $\tau$, Arguments $\text{args}$, Intent Hash $h'$, Timestamp $t_{\text{now}}$
+\Ensure Verdict $\in \{\text{ALLOW}, \text{DENY}\}$
+\State $(R, [A_1, \dots, A_n], \sigma_{\text{claim}}) \gets \text{Decode}(T)$
+\If{decode fails} \Return $\text{DENY}(\text{MALFORMED\_TOKEN})$ \EndIf
+\State $\sigma \gets \text{HMAC}(K_{\text{root}}, \text{"root:"} \parallel \text{Canon}(R))$
+\For{$i = 1$ to $n$}
+    \State $\sigma \gets \text{HMAC}(\sigma, \text{"att:"} \parallel \text{Canon}(A_i))$
+\EndFor
+\If{$\neg \text{TimingSafeEqual}(\sigma, \sigma_{\text{claim}})$}
+    \Return $\text{DENY}(\text{INVALID\_SIGNATURE})$
+\EndIf
+\State $\text{exp}_{\text{eff}} \gets \min(\{R.\text{exp}\} \cup \{A_i.\text{exp} \mid A_i.\text{exp} \neq \bot\})$
+\If{$t_{\text{now}} \ge \text{exp}_{\text{eff}}$} \Return $\text{DENY}(\text{EXPIRED})$ \EndIf
+\If{$R.\text{intentHash} \neq \bot \land R.\text{intentHash} \neq h'$}
+    \Return $\text{DENY}(\text{INTENT\_MISMATCH})$
+\EndIf
+\If{$\neg \text{Match}(R.\text{tool}, \tau) \lor \exists i: \neg \text{Match}(A_i.\text{tool}, \tau)$}
+    \Return $\text{DENY}(\text{TOOL\_MISMATCH})$
+\EndIf
+\For{each caveat $c \in R.\text{caveats} \cup \bigcup_i A_i.\text{caveats}$}
+    \If{$\neg \text{Eval}(c, \text{args})$} \Return $\text{DENY}(\text{CAVEAT\_VIOLATION})$ \EndIf
+\EndFor
+\State $\text{consumed} \gets \text{NonceStore.Consume}(R.\text{jti}, R.\text{maxUses}, \text{exp}_{\text{eff}}, t_{\text{now}})$
+\If{$\neg \text{consumed.allowed}$} \Return $\text{DENY}(\text{REPLAY\_EXHAUSTED})$ \EndIf
+\State \Return $\text{ALLOW}$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Reference Implementation \& MCP Integration}
+The reference implementation (\texttt{agent-otp}) is written in strict TypeScript with zero external runtime dependencies, utilizing native \texttt{node:crypto} primitives. The protocol supports eight deterministic caveat operators (\texttt{eq}, \texttt{neq}, \texttt{lte}, \texttt{lt}, \texttt{gte}, \texttt{gt}, \texttt{in}, \texttt{prefix}) with built-in guards against prototype pollution (\texttt{\_\_proto\_\_}, \texttt{constructor}, \texttt{prototype}) and directory traversal (\texttt{..}) in path prefix checks.
+
+For Model Context Protocol (MCP) servers, the \texttt{guardTool} middleware wraps any tool handler transparently:
+
+\begin{lstlisting}[language=Java, caption={Zero-Trust MCP Tool Guarding via Agent-OTP}]
+const stripeRefund = guardTool(
+  gatekeeper,
+  "stripe.refund",
+  async (args: { orderId: string; amount: number }) => {
+    // Trusted execution: real API keys live only here
+    return executeRefund(args);
+  }
+);
+\end{lstlisting}
+
+\section{Conclusion \& Prior Art Declaration}
+Agent-OTP shifts autonomous AI agent security from fragile, probabilistic prompt instructions and over-privileged static credentials to deterministic, capability-bound one-time cryptographic leases. By combining Macaroon-style offline HMAC attenuation with atomic nonce burning at the MCP Gatekeeper boundary, Agent-OTP reduces the blast radius of Prompt Injection and agent compromise to strictly bounded, single-use operations.
+
+This document and its accompanying open-source reference implementation (\url{https://github.com/JeremyYau/agent-otp}, licensed under GPL-3.0) constitute a formal Prior Art declaration established in December 2026.
+
+\begin{thebibliography}{1}
+\bibitem{macaroons}
+A.~Birgisson, J.~G. Politz, U.~Erlingsson, A.~Taly, M.~Vrable, and M.~Lentczner, ``Macaroons: Cookies with contextual caveats for decentralized authorization in the cloud,'' in \emph{Proc. Network and Distributed System Security Symposium (NDSS)}, 2014.
+
+\bibitem{mcp}
+Anthropic, ``Model Context Protocol (MCP) Specification,'' 2024. [Online]. Available: \url{https://modelcontextprotocol.io}
+
+\bibitem{owasp-llm}
+OWASP Foundation, ``OWASP Top 10 for Large Language Model Applications,'' 2025. [Online]. Available: \url{https://owasp.org/www-project-top-10-for-large-language-models/}
+
+\bibitem{scipio}
+J.~Yau, ``Time-Based Isomorphic DOM Obfuscation (SCIPIO Protocol): Sovereign Zero-Hydration Client-Side Defense and Prior Art Declaration,'' Zenodo, 2026. [Online]. Available: \url{https://zenodo.org/records/21189654}
+\end{thebibliography}
+
+\end{document}

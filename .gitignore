@@ -1,0 +1,19 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+.DS_Store
+.env
+.env.*
+
+# LaTeX build artifacts
+whitepaper/*.aux
+whitepaper/*.bbl
+whitepaper/*.blg
+whitepaper/*.log
+whitepaper/*.out
+whitepaper/*.toc
+whitepaper/*.synctex.gz
+whitepaper/*.fls
+whitepaper/*.fdb_latexmk
