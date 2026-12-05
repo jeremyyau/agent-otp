@@ -10,6 +10,8 @@
 
 Traditional agent security relies on **static API keys / broad OAuth scopes** or **fragile prompt-level guardrails**. When an agent is compromised by Prompt Injection or hallucinates mid-execution, static credentials allow catastrophic actions (`DROP TABLE`, unauthorized transfers, data exfiltration). **Agent-OTP** divorces real secrets from the agent runtime entirely: the agent only receives a short-lived, single-use, parameter-bound cryptographic lease (`aotp1.<payload>`) verified and burned at the Gatekeeper boundary before any trusted tool executes.
 
+The whitepaper is available on Zenodo: https://zenodo.org/records/24851433
+
 ---
 
 ## 🛡️ Core Features
