@@ -1,6 +1,6 @@
 {
   "name": "agent-otp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "One-time, capability-bound cryptographic authorization leases for AI Agents and MCP tools.",
   "type": "module",
   "main": "./dist/index.js",
@@ -38,11 +38,11 @@
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JeremyYau/agent-otp.git"
+    "url": "git+https://github.com/jeremyyau/agent-otp.git"
   },
-  "homepage": "https://github.com/JeremyYau/agent-otp#readme",
+  "homepage": "https://github.com/jeremyyau/agent-otp#readme",
   "bugs": {
-    "url": "https://github.com/JeremyYau/agent-otp/issues"
+    "url": "https://github.com/jeremyyau/agent-otp/issues"
   },
   "engines": {
     "node": ">=20.0.0"
