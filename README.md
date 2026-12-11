@@ -110,20 +110,27 @@ const result = await stripeRefund(
 
 ## 📐 Architecture / How it Works
 
-```text
-[Human User] ──(1. Prompt + Intent)──▶ [Broker]
-                                           │
-                               (2. Mint Root Lease)
-                                           ▼
-[Parent Agent] ──(3. Offline Attenuate)──▶ [Subagent] (Never sees real secrets)
-                                               │
-                         (4. Tool Call + aotp1. Token)
-                                               ▼
-                                      [Gatekeeper]
-                      (Verify HMAC Chain + Caveats + Burn Nonce)
-                                               │
-                                               ▼
-                                  [Trusted Tool / API]
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as Human User
+    participant Broker as Broker (Root Secret)
+    participant Parent as Parent Agent
+    participant Sub as Subagent (Untrusted Runtime)
+    participant GK as AgentOtpGatekeeper (guardTool)
+    participant Tool as Trusted Tool / API (Real Secrets)
+
+    User->>Broker: Prompt + Human Intent
+    Note over Broker: mintLease: sig_0 = HMAC-SHA256(secret, root)<br/>Locks jti, exp, maxUses, tool, caveats, intentHash
+    Broker-->>Parent: Root Lease (aotp1.payload)
+
+    Note over Parent: attenuateLease (Offline, No Root Secret)<br/>sig_n+1 = HMAC-SHA256(sig_n, block)
+    Parent-->>Sub: Narrowed Subagent Lease (aotp1.payload)
+
+    Sub->>GK: Tool Call Args + _meta.otp + intentHash
+    Note over GK: 1. Replay HMAC chain & timingSafeEqual<br/>2. Check min(exp), tool scope, caveats & intentHash<br/>3. Atomic NonceStore.consume(jti)
+    GK->>Tool: Invoke Verified Handler
+    Tool-->>Sub: Execution Result (Credentials Never Exposed)
 ```
 
 1. **Minting**: The Broker computes `sig_0 = HMAC-SHA256(secret, canonical(root))` locking `jti`, `exp`, `maxUses`, `tool`, `caveats`, and optional `intentHash`.
