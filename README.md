@@ -10,7 +10,8 @@
 
 Traditional agent security relies on **static API keys / broad OAuth scopes** or **fragile prompt-level guardrails**. When an agent is compromised by Prompt Injection or hallucinates mid-execution, static credentials allow catastrophic actions (`DROP TABLE`, unauthorized transfers, data exfiltration). **Agent-OTP** divorces real secrets from the agent runtime entirely: the agent only receives a short-lived, single-use, parameter-bound cryptographic lease (`aotp1.<payload>`) verified and burned at the Gatekeeper boundary before any trusted tool executes.
 
-The whitepaper is available on Zenodo: https://zenodo.org/records/24890541
+- **Live Interactive Attack Simulator & Licensing:** https://agent-otp.kwokyingfai.com
+- **Technical Whitepaper (Zenodo):** https://zenodo.org/records/24890541
 
 ---
 
@@ -154,8 +155,13 @@ npm run demo
 
 ---
 
-## 📄 License & Intellectual Property
+## 📄 Dual Licensing & Commercial Use
 
-Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](./LICENSE) for details.
+**Agent-OTP** is dual-licensed:
+
+- **Open Source (`GPL-3.0-only`):** Free for open-source agents, research, and projects complying with the GNU General Public License v3.0. See [LICENSE](./LICENSE) for details.
+- **Commercial License (Proprietary / Closed-Source):** If you deploy `agent-otp` in proprietary AI products, commercial MCP servers, or closed-source enterprise agent fleets without GPL-3.0 copyleft obligations, a Commercial License is required.
+  - Pricing & Licensing Tiers: https://agent-otp.kwokyingfai.com/#pricing
+  - Commercial / Enterprise Inquiries: `jeremyyau@kwokyingfai.com`
 
 Copyright © 2026 Jeremy Yau. All rights reserved.
