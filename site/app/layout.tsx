@@ -3,6 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://agent-otp.kwokyingfai.com"),
   title:
     "Agent-OTP: Zero-Trust One-Time Capability Leases for AI Agents and MCP",
   description:
@@ -14,6 +15,12 @@ export const metadata: Metadata = {
     url: "https://agent-otp.kwokyingfai.com",
     siteName: "Agent-OTP",
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Agent-OTP: Zero-Trust One-Time Capability Leases for AI Agents",
+    description:
+      "Replace static API keys with short-lived, offline-attenuable cryptographic capability leases for MCP tools and autonomous agents.",
   },
 };
 
